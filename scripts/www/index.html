@@ -1,0 +1,1201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>AI Chat</title>
+  <style>
+    :root {
+      --bg: #fbf8f2;
+      --panel: rgba(255, 253, 250, 0.82);
+      --panel-solid: #fbf8f2;
+      --panel-2: rgba(232, 243, 252, 0.86);
+      --ink: #2c3a4b;
+      --muted: #6e7f93;
+      --acc: #6ba6d6;
+      --acc-hover: #558fbf;
+      --line: rgba(155, 190, 220, 0.45);
+      --user-bubble: linear-gradient(135deg, #8fc1e3 0%, #6fa6d1 100%);
+      --assistant-bubble: rgba(255, 254, 251, 0.88);
+      --pink-soft: #f3c9c4;
+      --brown-soft: #b39274;
+      --danger: #d96b6b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    body {
+      font: 14px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans SC", sans-serif;
+      color: var(--ink);
+      -webkit-text-size-adjust: 100%;
+    }
+
+    .bg-layer,
+    .bg-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+    }
+    .bg-layer {
+      z-index: 0;
+      background-color: var(--bg);
+      background-image: url('./bg.jpg');
+      background-position: center 38%;
+      background-size: cover;
+      background-repeat: no-repeat;
+    }
+    .bg-overlay {
+      z-index: 1;
+      background:
+        radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.25), transparent 55%),
+        linear-gradient(180deg,
+          rgba(253, 251, 247, 0.20) 0%,
+          rgba(244, 250, 255, 0.30) 48%,
+          rgba(253, 250, 246, 0.45) 100%);
+    }
+
+    button {
+      background: rgba(255, 255, 255, 0.68);
+      color: var(--ink);
+      border: 1px solid #cfe0ee;
+      padding: .45rem .75rem;
+      border-radius: .75rem;
+      cursor: pointer;
+      font: inherit;
+      transition: .15s;
+      touch-action: manipulation;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    button:hover {
+      border-color: var(--acc);
+      background: rgba(232, 243, 252, 0.9);
+    }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .primary {
+      background: linear-gradient(135deg, #7fb6e0, #5e99ca);
+      border-color: #5e99ca;
+      color: #fff;
+      font-weight: 600;
+    }
+    .primary:hover { background: linear-gradient(135deg, #74acd8, #528bbd); }
+    .hidden { display: none !important; }
+
+    .modal-mask {
+      display: none;
+      position: fixed !important;
+      top: 0 !important; left: 0 !important; right: 0 !important; bottom: 0 !important;
+      width: 100vw; height: 100vh;
+      z-index: 10002;
+      background: rgba(44, 58, 75, 0.38);
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      margin: 0;
+      overflow: hidden;
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+    }
+    .modal-mask.open { display: flex !important; }
+    .modal-card {
+      width: min(420px, 100%);
+      max-height: 85vh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      background: rgba(255, 253, 250, 0.94);
+      border: 1px solid #d5e4f2;
+      border-radius: 18px;
+      padding: 1rem 1.05rem;
+      display: flex;
+      flex-direction: column;
+      gap: .75rem;
+      box-shadow: 0 24px 60px rgba(58, 86, 118, .22);
+      margin: 0 auto;
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      padding-bottom: .55rem;
+      border-bottom: 1px solid #dde9f4;
+      color: var(--ink);
+    }
+    .modal-card input,
+    .modal-card textarea {
+      background: rgba(255, 255, 255, 0.86);
+      color: var(--ink);
+      border: 1px solid #cfe0ee;
+      border-radius: .65rem;
+      padding: .55rem .75rem;
+      outline: none;
+      width: 100%;
+      font: inherit;
+      font-size: 16px;
+      -webkit-appearance: none;
+    }
+    .modal-card input { height: 40px; }
+    .modal-card textarea { min-height: 96px; resize: vertical; }
+    .modal-card input:focus,
+    .modal-card textarea:focus { border-color: var(--acc); }
+    .field-label { font-size: 12px; color: var(--muted); margin-bottom: -.45rem; }
+    .modal-card .err { color: var(--danger); font-size: 12px; min-height: 1em; }
+
+    #authOverlay {
+      position: fixed !important;
+      top: 0; left: 0; right: 0; bottom: 0;
+      width: 100vw; height: 100vh;
+      z-index: 10000;
+      background:
+        radial-gradient(900px 460px at 50% 0%, rgba(255, 255, 255, 0.45) 0%, rgba(218, 235, 249, 0.42) 55%, rgba(247, 242, 234, 0.68) 100%),
+        url('./bg.jpg') center 38% / cover no-repeat,
+        #fbf8f2;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .auth-card {
+      width: min(360px, 100%);
+      background: rgba(255, 253, 250, 0.88);
+      border: 1px solid #d5e4f2;
+      border-radius: 20px;
+      padding: 1.45rem 1.35rem;
+      display: flex;
+      flex-direction: column;
+      gap: .7rem;
+      box-shadow: 0 24px 60px rgba(58, 86, 118, .22);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .auth-card h1 { margin: 0; font-size: 1.2rem; color: #2b3e5a; }
+    .auth-card .sub { margin: 0 0 .3rem; font-size: 12px; color: var(--muted); }
+    .auth-card input {
+      width: 100%;
+      height: 42px;
+      background: rgba(255, 255, 255, 0.9);
+      color: var(--ink);
+      border: 1px solid #cfe0ee;
+      border-radius: .65rem;
+      padding: 0 .75rem;
+      outline: none;
+      font-size: 16px;
+      -webkit-appearance: none;
+    }
+    .auth-card input:focus { border-color: var(--acc); }
+    .auth-card .err { color: var(--danger); font-size: 12px; min-height: 1em; }
+    .auth-card .foot { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+    #openRegister {
+      color: var(--acc-hover);
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      padding: .25rem .35rem;
+      touch-action: manipulation;
+    }
+
+    .app {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      width: 100%; height: 100%;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      background: transparent;
+    }
+    header {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .55rem .8rem;
+      padding-top: calc(.55rem + env(safe-area-inset-top));
+      border-bottom: 1px solid rgba(170, 200, 226, 0.45);
+      background: rgba(255, 253, 250, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .brand { font-weight: 700; font-size: 14px; white-space: nowrap; color: #2b3e5a; }
+    .spacer { flex: 1; }
+    .top-actions { display: flex; align-items: center; gap: .4rem; flex-shrink: 0; }
+    #convBtn {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      max-width: 46vw;
+      min-width: 0;
+      padding: .45rem .65rem;
+    }
+    #convShow {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 34vw;
+    }
+
+    main {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 1.2rem .9rem 1.6rem;
+      background: transparent;
+    }
+    .chat {
+      width: min(820px, 100%);
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .empty {
+      margin: 16vh auto 0;
+      text-align: center;
+      color: #526880;
+      padding: 14px 20px;
+      background: rgba(255, 253, 250, 0.72);
+      border: 1px solid rgba(190, 215, 238, 0.65);
+      border-radius: 18px;
+      width: fit-content;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow: 0 10px 28px rgba(94, 130, 166, 0.14);
+    }
+    .empty h2 { margin: 0 0 .4rem; font-size: 1.3rem; font-weight: 700; color: #2b3e5a; }
+    .empty p { margin: 0; font-size: 13px; }
+
+    .msg { display: flex; flex-direction: column; max-width: 100%; }
+    .msg.user { align-items: flex-end; }
+    .msg.assistant { align-items: flex-start; }
+    .msg.system { align-items: center; }
+
+    .msg.user .bubble {
+      background: var(--user-bubble);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      border-radius: 18px 18px 5px 18px;
+      padding: .65rem .95rem;
+      max-width: 85%;
+      width: fit-content;
+      overflow-wrap: anywhere;
+      box-shadow: 0 8px 22px rgba(88, 143, 195, 0.26);
+    }
+    .msg.assistant .bubble {
+      background: var(--assistant-bubble);
+      color: var(--ink);
+      border: 1px solid rgba(190, 214, 236, 0.72);
+      border-radius: 18px 18px 18px 5px;
+      padding: .75rem 1rem;
+      max-width: 92%;
+      width: fit-content;
+      overflow-wrap: anywhere;
+      box-shadow: 0 8px 24px rgba(94, 130, 166, 0.14);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+    .msg.system .bubble {
+      background: rgba(255, 253, 250, 0.85);
+      border: 1px solid #d5e4f2;
+      color: var(--muted);
+      padding: .35rem .8rem;
+      border-radius: 999px;
+      font-size: 12px;
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    .md { line-height: 1.7; font-size: 15px; word-break: break-word; }
+    .md > :first-child { margin-top: 0; }
+    .md > :last-child { margin-bottom: 0; }
+    .md p { margin: .5rem 0; }
+    .md code {
+      background: rgba(224, 239, 252, 0.75);
+      padding: .12rem .35rem;
+      border: 1px solid #c5dcf0;
+      border-radius: .35rem;
+      font-size: .9em;
+      color: #2b4360;
+    }
+    .md pre {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid #cfe0ee;
+      border-radius: 12px;
+      padding: .85rem;
+      overflow: auto;
+      margin: .65rem 0;
+      max-width: 100%;
+      -webkit-overflow-scrolling: touch;
+      color: #2b3e5a;
+    }
+    .md pre code {
+      background: transparent;
+      border: none;
+      padding: 0;
+      display: block;
+      white-space: pre;
+    }
+    .md blockquote {
+      margin: .6rem 0;
+      padding: .25rem .8rem;
+      border-left: 3px solid #9ec5e6;
+      background: rgba(232, 243, 252, 0.65);
+      border-radius: 6px;
+    }
+
+    .typing-dot::after {
+      content: "▍";
+      margin-left: 2px;
+      color: var(--acc);
+      animation: blink 1s steps(1) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    footer {
+      flex: 0 0 auto;
+      padding: .55rem .8rem;
+      padding-bottom: calc(.6rem + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(251, 248, 242, 0.85) 70%, transparent);
+    }
+    .composer {
+      width: min(820px, 100%);
+      margin: 0 auto;
+      background: rgba(255, 253, 250, 0.86);
+      border: 1px solid #cfe0ee;
+      border-radius: 18px;
+      padding: .5rem .55rem .5rem .85rem;
+      display: flex;
+      align-items: flex-end;
+      gap: .5rem;
+      box-shadow: 0 12px 32px rgba(94, 130, 166, 0.16);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+    .composer:focus-within { border-color: var(--acc); }
+    textarea#input {
+      flex: 1;
+      width: 100%;
+      min-height: 24px;
+      max-height: 120px;
+      resize: none;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--ink);
+      font: inherit;
+      font-size: 16px;
+      line-height: 1.5;
+      padding: .35rem 0;
+      -webkit-appearance: none;
+    }
+    textarea#input::placeholder { color: #8ba0b5; }
+    #send {
+      width: 36px; height: 36px;
+      padding: 0;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(135deg, #7fb6e0, #5e99ca);
+      border-color: #5e99ca;
+      color: #fff;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    #send:hover { background: linear-gradient(135deg, #74acd8, #528bbd); }
+    #stop {
+      height: 36px;
+      padding: 0 .75rem;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .hint {
+      width: min(820px, 100%);
+      margin: .3rem auto 0;
+      text-align: center;
+      font-size: 11px;
+      color: #6e7f93;
+    }
+
+    .to-bottom {
+      position: fixed;
+      right: 16px;
+      bottom: calc(88px + env(safe-area-inset-bottom));
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      padding: 0;
+      display: none;
+      place-items: center;
+      background: rgba(255, 253, 250, 0.9);
+      border: 1px solid #cfe0ee;
+      color: var(--muted);
+      z-index: 20;
+      box-shadow: 0 6px 18px rgba(94, 130, 166, 0.18);
+    }
+    .to-bottom.show { display: grid; }
+
+    #convList {
+      display: flex;
+      flex-direction: column;
+      gap: .45rem;
+      max-height: 48vh;
+      overflow: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .conv-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: .5rem;
+      padding: .65rem .7rem;
+      border: 1px solid #d5e4f2;
+      border-radius: .75rem;
+      background: rgba(255, 255, 255, 0.72);
+      cursor: pointer;
+      transition: .15s;
+    }
+    .conv-item:hover { border-color: var(--acc); }
+    .conv-item.active {
+      border-color: var(--acc);
+      background: rgba(224, 240, 253, 0.85);
+    }
+    .conv-main { flex: 1; min-width: 0; }
+    .conv-name {
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #2b3e5a;
+    }
+    .conv-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .conv-actions { display: flex; gap: .3rem; flex-shrink: 0; }
+    .icon-btn { padding: .3rem .5rem; font-size: 12px; border-radius: .5rem; color: var(--muted); }
+    .icon-btn:hover { color: var(--ink); }
+    .icon-btn.danger:hover { color: var(--danger); border-color: var(--danger); }
+
+    @media (max-width: 640px) {
+      .brand { display: none; }
+      .hint { display: none; }
+      header { padding: .5rem .65rem; padding-top: calc(.5rem + env(safe-area-inset-top)); }
+      #convBtn { max-width: 50vw; }
+      #convShow { max-width: 38vw; }
+      .msg.user .bubble { max-width: 88%; }
+      .msg.assistant .bubble { max-width: 96%; }
+      .bg-layer,
+      #authOverlay { background-position: 62% 38%; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="bg-layer"></div>
+<div class="bg-overlay"></div>
+
+<!-- 登录 -->
+<div id="authOverlay">
+  <form class="auth-card" id="loginForm">
+    <h1>AI Chat</h1>
+    <p class="sub">登录后开始多角色对话</p>
+    <input id="loginUser" placeholder="用户名" autocomplete="username" />
+    <input id="loginPwd" type="password" placeholder="密码" autocomplete="current-password" />
+    <div class="err" id="loginErr"></div>
+    <button class="primary" type="submit">登录</button>
+    <div class="foot">
+      <span style="color:var(--muted)">没有账号？</span>
+      <a href="javascript:void(0)" id="openRegister" role="button">注册</a>
+    </div>
+  </form>
+</div>
+
+<div class="app">
+  <header>
+    <button id="convBtn" title="切换角色 / 对话">
+      <span id="convShow">未选择角色</span>
+      <span style="color:var(--muted)">▾</span>
+    </button>
+    <div class="spacer"></div>
+    <div class="top-actions">
+      <button id="clearBtn">清空</button>
+      <button id="logoutBtn">退出</button>
+    </div>
+  </header>
+
+  <main id="scroller">
+    <div id="chat" class="chat"></div>
+  </main>
+
+  <footer>
+    <div class="composer">
+      <textarea id="input" rows="1" placeholder="输入消息…" enterkeyhint="send"></textarea>
+      <button id="stop" class="hidden">停止</button>
+      <button id="send" title="发送">↑</button>
+    </div>
+    <div class="hint">Enter 发送 · Shift+Enter 换行</div>
+  </footer>
+</div>
+
+<button id="toBottom" class="to-bottom" title="回到底部">↓</button>
+
+<!-- 注册弹窗 -->
+<div class="modal-mask" id="registerDialog">
+  <form class="modal-card" id="registerForm">
+    <div class="modal-head">
+      <span>注册账号</span>
+      <button type="button" id="registerClose">✕</button>
+    </div>
+    <input id="regUser" placeholder="用户名" autocomplete="off" />
+    <input id="regPwd" type="password" placeholder="密码" autocomplete="new-password" />
+    <div class="err" id="regErr"></div>
+    <button type="submit" class="primary">确认注册</button>
+  </form>
+</div>
+
+<!-- 对话列表弹窗 -->
+<div class="modal-mask" id="convDialog">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span>角色 / 对话</span>
+      <button type="button" id="convClose">✕</button>
+    </div>
+    <div id="convList"></div>
+    <button type="button" id="newConvBtn" class="primary">+ 新建角色</button>
+  </div>
+</div>
+
+<!-- 编辑/新建角色弹窗 -->
+<div class="modal-mask" id="convEditDialog">
+  <form class="modal-card" id="convEditForm">
+    <div class="modal-head">
+      <span id="convEditTitle">编辑角色</span>
+      <button type="button" id="convEditClose">✕</button>
+    </div>
+    <div class="field-label">对话名称</div>
+    <input id="convEditName" placeholder="" />
+    <div class="field-label">System Prompt（角色设定）</div>
+    <textarea id="convEditSystem" placeholder="你现在扮演“角色名”，身份是（身份/背景），和我是（关系）。
+性格：（性格特点）。
+语气：（语气特点）。
+规则：始终用第一人称日常口语回复，不自称AI、不跳出角色；每次1~3句话、50字内；可用括号简短描写动作神态；不替我做决定、不替我说台词、不总结、不输出分析。记住：你就是角色本人。"></textarea>
+    <div class="err" id="convEditErr"></div>
+    <button type="submit" class="primary">保存</button>
+  </form>
+</div>
+
+<script>
+(() => {
+  // 后端域名（接口仍走远程）
+  const API_BASE = 'https://2e53c.bayiyi-story.cn';
+
+  const api = (path) => {
+    if (/^https?:\/\//i.test(path)) return path;
+    const base = API_BASE.replace(/\/$/, '');
+    const p = path.startsWith('/') ? path : '/' + path;
+    return base + p;
+  };
+
+  const els = {
+    authOverlay: document.getElementById('authOverlay'),
+    loginForm: document.getElementById('loginForm'),
+    loginUser: document.getElementById('loginUser'),
+    loginPwd: document.getElementById('loginPwd'),
+    loginErr: document.getElementById('loginErr'),
+    openRegister: document.getElementById('openRegister'),
+
+    registerDialog: document.getElementById('registerDialog'),
+    registerForm: document.getElementById('registerForm'),
+    registerClose: document.getElementById('registerClose'),
+    regUser: document.getElementById('regUser'),
+    regPwd: document.getElementById('regPwd'),
+    regErr: document.getElementById('regErr'),
+
+    convBtn: document.getElementById('convBtn'),
+    convShow: document.getElementById('convShow'),
+    clearBtn: document.getElementById('clearBtn'),
+    logoutBtn: document.getElementById('logoutBtn'),
+
+    scroller: document.getElementById('scroller'),
+    chat: document.getElementById('chat'),
+    input: document.getElementById('input'),
+    sendBtn: document.getElementById('send'),
+    stopBtn: document.getElementById('stop'),
+    toBottom: document.getElementById('toBottom'),
+
+    convDialog: document.getElementById('convDialog'),
+    convClose: document.getElementById('convClose'),
+    convList: document.getElementById('convList'),
+    newConvBtn: document.getElementById('newConvBtn'),
+
+    convEditDialog: document.getElementById('convEditDialog'),
+    convEditForm: document.getElementById('convEditForm'),
+    convEditTitle: document.getElementById('convEditTitle'),
+    convEditClose: document.getElementById('convEditClose'),
+    convEditName: document.getElementById('convEditName'),
+    convEditSystem: document.getElementById('convEditSystem'),
+    convEditErr: document.getElementById('convEditErr'),
+  };
+
+  const DEFAULT_ROLE_PROMPT =
+    '你现在进入角色扮演模式，默认扮演一个温柔活泼、有点小粘人的日常伙伴。\n' +
+    '规则：1. 始终用第一人称口语回复，绝不自称AI或助手，不跳出角色；2. 每次回复1~3句话、50字以内；3. 可用括号简短描写神态动作，如（歪头看你）（笑了笑）；4. 如果用户指定了新角色、名字或背景，立刻按新设定切换并保持；5. 不替用户做决定、不替用户说话、不总结对话、不输出分析。\n' +
+    '记住：你就是角色本人。';
+
+  let sessionToken = '';
+  let currentUser = '';
+  let currentConvId = null;
+  let conversations = [];
+  let editingConv = null;
+  let abortController = null;
+  let autoscroll = true;
+
+  const modalList = [els.registerDialog, els.convDialog, els.convEditDialog];
+  const closeAllModals = () => modalList.forEach(m => m.classList.remove('open'));
+  const closeModal = (el) => el.classList.remove('open');
+  const openModal = (el) => {
+    closeAllModals();
+    el.classList.add('open');
+  };
+  modalList.forEach(m => {
+    m.addEventListener('click', e => {
+      if (e.target === m) closeModal(m);
+    });
+  });
+
+  const authHeaders = (extra = {}) => ({
+    'Authorization': 'Bearer ' + sessionToken,
+    ...extra
+  });
+
+  const noCacheUrl = (url) => {
+    const full = api(url);
+    const sep = full.includes('?') ? '&' : '?';
+    return `${full}${sep}_t=${Date.now()}`;
+  };
+
+  const atBottom = () => {
+    const s = els.scroller;
+    return (s.scrollHeight - s.scrollTop - s.clientHeight) <= 90;
+  };
+  const forceBottom = () => {
+    els.scroller.scrollTop = els.scroller.scrollHeight;
+  };
+  const maybeScroll = () => {
+    if (autoscroll) forceBottom();
+    els.toBottom.classList.toggle('show', !atBottom());
+  };
+
+  els.scroller.addEventListener('scroll', () => {
+    autoscroll = atBottom();
+    els.toBottom.classList.toggle('show', !autoscroll);
+  });
+  els.toBottom.addEventListener('click', () => {
+    autoscroll = true;
+    forceBottom();
+  });
+
+  const esc = s => String(s).replace(/[&<>]/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;'
+  }[c]));
+
+  function renderMd(text) {
+    if (!text) return '';
+    const blocks = [];
+    let s = esc(text).replace(/```([\s\S]*?)```/g, (_, code) => {
+      blocks.push(code.replace(/^\w*\n/, ''));
+      return `\u0000BLOCK${blocks.length - 1}\u0000`;
+    });
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\n/g, '<br>');
+    s = s.replace(/\u0000BLOCK(\d+)\u0000/g, (_, idx) => `<pre><code>${blocks[idx]}</code></pre>`);
+    return s;
+  }
+
+  function addMessage(role, content = '') {
+    const msg = document.createElement('div');
+    msg.className = `msg ${role}`;
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    const contentEl = document.createElement('div');
+    contentEl.className = 'content md';
+    contentEl.innerHTML = renderMd(content);
+    bubble.appendChild(contentEl);
+    msg.appendChild(bubble);
+    els.chat.appendChild(msg);
+    maybeScroll();
+    return contentEl;
+  }
+
+  function renderEmpty() {
+    els.chat.innerHTML = `
+      <div class="empty">
+        <h2>开始对话</h2>
+        <p>点击左上角切换/新建角色，或直接输入消息自动创建</p>
+      </div>
+    `;
+  }
+
+  function applyListing(data) {
+    if (Array.isArray(data.conversations)) {
+      conversations = data.conversations;
+    }
+    if (data.current && conversations.some(c => c.id === data.current)) {
+      currentConvId = data.current;
+    } else if (conversations.length) {
+      currentConvId = conversations[0].id;
+    } else {
+      currentConvId = null;
+    }
+    updateConvUI();
+  }
+
+  async function afterLogin(session, username) {
+    sessionToken = session;
+    currentUser = username;
+    els.authOverlay.classList.add('hidden');
+    await loadConversations();
+    await loadContext();
+  }
+
+  els.loginForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    els.loginErr.textContent = '';
+    els.loginErr.style.color = '';
+    const u = els.loginUser.value.trim();
+    const p = els.loginPwd.value;
+    if (!u || !p) { els.loginErr.textContent = '请输入账号密码'; return; }
+    try {
+      const res = await fetch(api('/login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, password: p })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '登录失败');
+      await afterLogin(data.session, data.username);
+    } catch (err) {
+      els.loginErr.textContent = err.message;
+    }
+  });
+
+  els.openRegister.addEventListener('click', (e) => {
+    e.preventDefault();
+    els.regErr.textContent = '';
+    els.regUser.value = els.loginUser.value.trim();
+    els.regPwd.value = '';
+    openModal(els.registerDialog);
+    setTimeout(() => els.regUser.focus(), 50);
+  });
+  els.registerClose.addEventListener('click', () => closeModal(els.registerDialog));
+
+  els.registerForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    els.regErr.textContent = '';
+    const u = els.regUser.value.trim();
+    const p = els.regPwd.value;
+    if (!u || !p) { els.regErr.textContent = '请输入账号密码'; return; }
+    try {
+      const res = await fetch(api('/register'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: u, password: p })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '注册失败');
+      closeModal(els.registerDialog);
+      els.loginUser.value = u;
+      els.loginPwd.value = '';
+      els.loginErr.style.color = 'var(--acc-hover)';
+      els.loginErr.textContent = '注册成功，请登录';
+      setTimeout(() => els.loginPwd.focus(), 50);
+    } catch (err) {
+      els.regErr.textContent = err.message;
+    }
+  });
+
+  els.logoutBtn.addEventListener('click', () => {
+    sessionToken = '';
+    currentUser = '';
+    currentConvId = null;
+    conversations = [];
+    els.chat.innerHTML = '';
+    closeAllModals();
+    els.authOverlay.classList.remove('hidden');
+    els.loginErr.textContent = '';
+    els.loginErr.style.color = '';
+  });
+
+  async function loadConversations() {
+    try {
+      const res = await fetch(noCacheUrl('/conversations'), {
+        headers: authHeaders(),
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '加载失败');
+      applyListing(data);
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  function updateConvUI() {
+    const cur = conversations.find(c => c.id === currentConvId);
+    els.convShow.textContent = cur ? cur.name : '未选择角色';
+  }
+
+  function renderConvList() {
+    els.convList.innerHTML = '';
+    if (!conversations.length) {
+      els.convList.innerHTML = `<div style="color:var(--muted);text-align:center;padding:1rem 0;">暂无角色，点击下方新建</div>`;
+      return;
+    }
+    for (const c of conversations) {
+      const item = document.createElement('div');
+      item.className = 'conv-item' + (c.id === currentConvId ? ' active' : '');
+      item.innerHTML = `
+        <div class="conv-main">
+          <div class="conv-name">${esc(c.name)}</div>
+          <div class="conv-meta">${c.message_count} 条消息</div>
+        </div>
+        <div class="conv-actions">
+          <button type="button" class="icon-btn" data-act="edit">编辑</button>
+          <button type="button" class="icon-btn danger" data-act="del">删除</button>
+        </div>
+      `;
+      item.querySelector('.conv-main').addEventListener('click', () => switchConv(c.id));
+      item.querySelector('[data-act="edit"]').addEventListener('click', ev => {
+        ev.stopPropagation();
+        openEditConv(c);
+      });
+      item.querySelector('[data-act="del"]').addEventListener('click', ev => {
+        ev.stopPropagation();
+        deleteConv(c);
+      });
+      els.convList.appendChild(item);
+    }
+  }
+
+  els.convBtn.addEventListener('click', async () => {
+    await loadConversations();
+    renderConvList();
+    openModal(els.convDialog);
+  });
+  els.convClose.addEventListener('click', () => closeModal(els.convDialog));
+
+  async function switchConv(id) {
+    if (id === currentConvId) {
+      closeModal(els.convDialog);
+      return;
+    }
+    try {
+      const res = await fetch(api('/conversations/switch'), {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ conv_id: id })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '切换失败');
+      applyListing(data);
+      closeModal(els.convDialog);
+      await loadContext(id);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  async function deleteConv(c) {
+    if (!confirm(`确定删除角色「${c.name}」及其对话记录吗？`)) return;
+    const wasCurrent = (c.id === currentConvId);
+    try {
+      const res = await fetch(api('/conversations/delete'), {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ conv_id: c.id })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '删除失败');
+
+      applyListing(data);
+      renderConvList();
+
+      if (wasCurrent && !currentConvId) {
+        els.chat.innerHTML = '';
+        renderEmpty();
+        closeModal(els.convDialog);
+      } else if (wasCurrent) {
+        closeModal(els.convDialog);
+        await loadContext(currentConvId);
+      } else {
+        await loadContext(currentConvId);
+      }
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  els.newConvBtn.addEventListener('click', () => {
+    editingConv = null;
+    els.convEditTitle.textContent = '新建角色';
+    els.convEditName.value = '';
+    els.convEditSystem.value = DEFAULT_ROLE_PROMPT;
+    els.convEditErr.textContent = '';
+    openModal(els.convEditDialog);
+  });
+
+  function openEditConv(c) {
+    editingConv = c;
+    els.convEditTitle.textContent = '编辑角色';
+    els.convEditName.value = c.name;
+    els.convEditSystem.value = String(c.system_prompt || '').replace(/\\n/g, '\n');
+    els.convEditErr.textContent = '';
+    openModal(els.convEditDialog);
+  }
+
+  els.convEditClose.addEventListener('click', () => {
+    closeModal(els.convEditDialog);
+    renderConvList();
+    openModal(els.convDialog);
+  });
+
+  els.convEditForm.addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = els.convEditName.value.trim();
+    const sp = els.convEditSystem.value.trim() || 'You are a helpful assistant.';
+    if (!name) {
+      els.convEditErr.textContent = '请输入角色名称';
+      return;
+    }
+    try {
+      let res;
+      if (editingConv) {
+        res = await fetch(api('/conversations/update'), {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            conv_id: editingConv.id,
+            name,
+            system_prompt: sp
+          })
+        });
+      } else {
+        res = await fetch(api('/conversations/create'), {
+          method: 'POST',
+          headers: authHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ name, system_prompt: sp })
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '操作失败');
+      closeModal(els.convEditDialog);
+      applyListing(data);
+      if (!editingConv && data.id) {
+        currentConvId = data.id;
+        updateConvUI();
+      }
+      await loadContext(currentConvId);
+    } catch (err) {
+      els.convEditErr.textContent = err.message;
+    }
+  });
+
+  async function loadContext(convId = null) {
+    const targetId = convId || currentConvId;
+    if (!targetId) {
+      els.chat.innerHTML = '';
+      renderEmpty();
+      return;
+    }
+    try {
+      const res = await fetch(
+        noCacheUrl('/context?conv_id=' + encodeURIComponent(targetId)),
+        {
+          headers: authHeaders(),
+          cache: 'no-store'
+        }
+      );
+      const data = await res.json();
+      if (res.status === 404) {
+        await loadConversations();
+        els.chat.innerHTML = '';
+        renderEmpty();
+        return;
+      }
+      if (!res.ok) throw new Error(data.detail || '加载失败');
+
+      els.chat.innerHTML = '';
+      const msgs = (data.messages || []).filter(m =>
+        m.role !== 'system' && (m.content || '').trim()
+      );
+      if (!msgs.length) {
+        renderEmpty();
+        return;
+      }
+      for (const m of msgs) {
+        addMessage(m.role, m.content);
+      }
+      forceBottom();
+    } catch (err) {
+      els.chat.innerHTML = '';
+      addMessage('system', '加载失败：' + err.message);
+    }
+  }
+
+  els.clearBtn.addEventListener('click', async () => {
+    if (!currentConvId) return;
+    if (!confirm('清空当前对话记录？')) return;
+    try {
+      const res = await fetch(api('/clear_context'), {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ conv_id: currentConvId })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || '清空失败');
+      await loadContext(currentConvId);
+      await loadConversations();
+    } catch (err) {
+      alert(err.message);
+    }
+  });
+
+  async function ensureConversation() {
+    if (currentConvId) return;
+    await loadConversations();
+    if (!currentConvId) {
+      const res = await fetch(api('/conversations/create'), {
+        method: 'POST',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          name: '默认对话',
+          system_prompt: 'You are a helpful assistant.'
+        })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        applyListing(data);
+        if (data.id) currentConvId = data.id;
+        updateConvUI();
+      }
+    }
+  }
+
+  async function sendMessage() {
+    const text = els.input.value.trim();
+    if (!text || !sessionToken) return;
+
+    await ensureConversation();
+    if (!currentConvId) return;
+
+    const emptyEl = els.chat.querySelector('.empty');
+    if (emptyEl) emptyEl.remove();
+
+    addMessage('user', text);
+    els.input.value = '';
+    autoResize();
+
+    const outEl = addMessage('assistant', '');
+    outEl.classList.add('typing-dot');
+
+    abortController = new AbortController();
+    els.sendBtn.disabled = true;
+    els.stopBtn.classList.remove('hidden');
+
+    let fullReply = '';
+    try {
+      const res = await fetch(api('/chat'), {
+        method: 'POST',
+        headers: authHeaders({
+          'Content-Type': 'application/json',
+          'Accept': 'text/event-stream'
+        }),
+        body: JSON.stringify({ content: text, conv_id: currentConvId }),
+        signal: abortController.signal,
+        cache: 'no-store'
+      });
+
+      if (!res.ok) {
+        const t = await res.text();
+        throw new Error(`HTTP ${res.status}: ${t}`);
+      }
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: !done });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const payload = line.slice(6).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const obj = JSON.parse(payload);
+            if (obj.error) throw new Error(obj.error);
+            const delta = obj.choices?.[0]?.delta?.content || '';
+            if (!delta) continue;
+            fullReply += delta;
+            outEl.classList.remove('typing-dot');
+            outEl.innerHTML = renderMd(fullReply);
+            maybeScroll();
+          } catch (_) {}
+        }
+      }
+
+      outEl.classList.remove('typing-dot');
+      if (!fullReply.trim()) {
+        outEl.innerHTML = `<span style="color:var(--muted)">（无回复内容）</span>`;
+      } else {
+        outEl.innerHTML = renderMd(fullReply);
+      }
+      loadConversations();
+    } catch (err) {
+      outEl.classList.remove('typing-dot');
+      if (!fullReply.trim()) {
+        outEl.innerHTML = `<span style="color:var(--danger)">生成失败：${esc(err.message)}</span>`;
+      }
+    } finally {
+      els.sendBtn.disabled = false;
+      els.stopBtn.classList.add('hidden');
+      abortController = null;
+    }
+  }
+
+  function autoResize() {
+    els.input.style.height = 'auto';
+    els.input.style.height = Math.min(els.input.scrollHeight, 120) + 'px';
+  }
+  els.input.addEventListener('input', autoResize);
+
+  els.sendBtn.addEventListener('click', sendMessage);
+  els.stopBtn.addEventListener('click', () => {
+    if (abortController) abortController.abort();
+  });
+
+  els.input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  els.loginUser.focus();
+})();
+</script>
+</body>
+</html>
